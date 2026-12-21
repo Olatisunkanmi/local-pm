@@ -12,6 +12,9 @@ import config from '@payload-config'
 import { sortStatuses } from '@/lib/workflow'
 import type { Status } from '@/payload-types'
 
+// The layout queries Payload for statuses, so it must never be prerendered at build time.
+export const dynamic = 'force-dynamic'
+
 const inter = Inter({
   subsets: ['latin'],
   variable: '--font-inter',
