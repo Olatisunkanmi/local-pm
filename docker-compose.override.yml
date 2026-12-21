@@ -1,0 +1,15 @@
+# Homelab override: no host port; Caddy reaches the app over caddy_default.
+services:
+  app:
+    ports: !reset []
+    networks:
+      - default
+      - caddy
+  mongodb:
+    networks:
+      - default
+
+networks:
+  caddy:
+    name: caddy_default
+    external: true
