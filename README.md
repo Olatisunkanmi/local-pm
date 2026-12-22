@@ -151,7 +151,7 @@ The MCP server exposes 31 tools for complete project management:
 | Tool | Description |
 |------|-------------|
 | `list_tickets` | List tickets with filters (project, team, status, priority) |
-| `get_ticket` | Get detailed ticket information by ID |
+| `get_ticket` | Get detailed ticket information by ID or key (e.g. `TS-12`) |
 | `create_ticket` | Create a new ticket with full properties |
 | `update_ticket` | Update ticket properties |
 | `move_ticket` | Move ticket to different status column |

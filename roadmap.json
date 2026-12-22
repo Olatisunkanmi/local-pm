@@ -2,7 +2,7 @@
   "$comment": "Committed to the repo on purpose: this is the public statement of where local-pm is going, so contributors can aim at it. Read agentInstructions before touching anything below.",
   "version": 1,
   "createdAt": "2026-09-19",
-  "lastUpdated": "2026-10-30",
+  "lastUpdated": "2026-12-22",
   "source": "Feature gap analysis of local-pm against Linear, Jira, Plane, Asana, Monday, Notion, and the self-hosted field (Huly, Taiga, OpenProject, Vikunja, Focalboard).",
   "agentInstructions": {
     "purpose": "This is the single source of truth for what is planned, what is in flight, and what is finished in this repo. Keep it accurate. A stale roadmap is worse than no roadmap.",
@@ -1314,7 +1314,7 @@
       "slug": "mcp-status-enum-is-still-the-old-three",
       "title": "MCP still advertises only todo / in_progress / done",
       "tier": 1,
-      "status": "todo",
+      "status": "in_progress",
       "effort": "S",
       "summary": "Drop the hard-coded status enum from the four MCP tool schemas that still carry it, so the schema matches what resolveStatusId already accepts.",
       "rationale": "Task 5 made status a collection and taught resolveStatusId to accept any key, name or id, but list_tickets, create_ticket, update_ticket and move_ticket still declare enum: [todo, in_progress, done] in their inputSchema. A client that validates against the schema cannot reach a workspace custom status, so configurable statuses are invisible over MCP.",
@@ -1322,11 +1322,13 @@
       "unblocks": [],
       "touches": [
         "mcp-server/src/index.ts",
-        "mcp-server/README.md"
+        "mcp-server/src/ticketRef.ts",
+        "mcp-server/README.md",
+        "tests/mcp-ticket-ref.test.ts"
       ],
-      "startedAt": null,
+      "startedAt": "2026-12-22",
       "completedAt": null,
-      "notes": "Found while doing task 6. The enum appears four times. Replace it with a free string plus a description pointing at get_board for the workspace workflow, or add a list_statuses tool (already wanted by task 48) and reference that."
+      "notes": "Found while doing task 6. The enum appears four times. Replace it with a free string plus a description pointing at get_board for the workspace workflow, or add a list_statuses tool (already wanted by task 48) and reference that. 2026-12-22 (fork): the four schemas now advertise five keys (todo, in_progress, in_review, blocked, done) because a PM client needs those exact keys; the enum is kept, so statuses beyond those five are still unreachable from schema-validating clients and the free-string or list_statuses option remains open. The same change returns ticketId by default from list_tickets and get_board, lets every ticket-taking tool accept a key such as TS-12, and resolves move_ticket/update_ticket statuses in the ticket's project. Verified live end to end over MCP and with Vitest; Playwright not run, so not marked done."
     },
     {
       "id": 58,

@@ -38,10 +38,10 @@ This MCP server provides AI models with full access to Local PM functionality:
 
 ### Tickets
 - `list_tickets` - List tickets with filtering by project, team, assignee, or status
-- `get_ticket` - Get ticket details by ID (includes subtasks)
+- `get_ticket` - Get ticket details by ID or key such as `TS-12` (includes subtasks)
 - `create_ticket` - Create a new ticket with optional subtasks
 - `update_ticket` - Update ticket fields
-- `move_ticket` - Move ticket between statuses (todo, in_progress, done)
+- `move_ticket` - Move ticket between statuses (todo, in_progress, in_review, blocked, done)
 - `delete_ticket` - Delete a ticket
 
 ### Epics
@@ -312,7 +312,7 @@ Deletes a member. Tickets assigned to them become unassigned. Prefer
 - `id` (string, required): Member ID
 
 ### list_tickets
-Lists tickets with optional filtering.
+Lists tickets with optional filtering. Each ticket includes `id`, `ticketId` (its key, e.g. `TS-12`), `title`, `status` and `project` by default.
 
 **Parameters:**
 - `project` (string, optional): Filter by project ID
@@ -320,15 +320,15 @@ Lists tickets with optional filtering.
 - `assigneeId` (string, optional): Filter by assignee (member) ID
 - `epicId` (string, optional): Only tickets that roll up into this epic
 - `isEpic` (boolean, optional): `true` for epics only, `false` for non-epic tickets only
-- `status` (string, optional): Filter by status (todo, in_progress, done)
+- `status` (string, optional): Filter by status (todo, in_progress, in_review, blocked, done)
 - `limit` (number, optional): Max results (default: 50)
 - `page` (number, optional): Page number (default: 1)
 
 ### get_ticket
-Gets a ticket by ID with full details including subtasks.
+Gets a ticket by ID or key with full details including subtasks.
 
 **Parameters:**
-- `id` (string, required): Ticket ID
+- `id` (string, required): Ticket ID or key (e.g. `TS-12`)
 
 ### create_ticket
 Creates a new ticket.
@@ -337,7 +337,7 @@ Creates a new ticket.
 - `title` (string, required): Ticket title
 - `project` (string, required): Project ID
 - `description` (string, optional): Ticket description (supports markdown)
-- `status` (string, optional): Initial status (todo, in_progress, done) - defaults to todo
+- `status` (string, optional): Initial status (todo, in_progress, in_review, blocked, done) - defaults to the first status in the project's workflow
 - `team` (string, optional): Assigned team ID
 - `assignee` (string, optional): Assignee member ID — use `list_members` to find one
 - `subtasks` (array, optional): Array of subtask objects with `title` and optional `completed` fields
@@ -350,7 +350,7 @@ Creates a new ticket.
 Updates an existing ticket.
 
 **Parameters:**
-- `id` (string, required): Ticket ID
+- `id` (string, required): Ticket ID or key (e.g. `TS-12`)
 - `title` (string, optional): New title
 - `description` (string, optional): New description
 - `team` (string, optional): New team ID
@@ -368,7 +368,7 @@ Gets an epic together with its children and rollup progress. Cancelled children 
 from the percentage. Fails if the ticket is not marked as an epic.
 
 **Parameters:**
-- `id` (string, required): Ticket ID of the epic
+- `id` (string, required): Ticket ID or key (e.g. `TS-12`) of the epic
 
 ### list_initiatives
 Lists initiatives — the layer above projects. Returns `projectCount` on every row.
@@ -418,17 +418,17 @@ several initiatives.
 Moves a ticket to a different status.
 
 **Parameters:**
-- `id` (string, required): Ticket ID
-- `status` (string, required): New status (todo, in_progress, done)
+- `id` (string, required): Ticket ID or key (e.g. `TS-12`)
+- `status` (string, required): New status (todo, in_progress, in_review, blocked, done)
 
 ### delete_ticket
 Deletes a ticket.
 
 **Parameters:**
-- `id` (string, required): Ticket ID
+- `id` (string, required): Ticket ID or key (e.g. `TS-12`)
 
 ### get_board
-Gets the Kanban board view for a project with tickets grouped by status.
+Gets the Kanban board view for a project with tickets grouped by status. Each ticket includes `id`, `ticketId`, `title`, `status` and `project` by default.
 
 **Parameters:**
 - `project` (string, required): Project ID
@@ -437,14 +437,14 @@ Gets the Kanban board view for a project with tickets grouped by status.
 Toggles a subtask's completion status.
 
 **Parameters:**
-- `ticketId` (string, required): Parent ticket ID
+- `ticketId` (string, required): Parent ticket ID or key (e.g. `TS-12`)
 - `subtaskIndex` (number, required): Index of subtask in array (0-based)
 
 ### add_subtask
 Adds a new subtask to a ticket.
 
 **Parameters:**
-- `ticketId` (string, required): Parent ticket ID
+- `ticketId` (string, required): Parent ticket ID or key (e.g. `TS-12`)
 - `title` (string, required): Subtask title
 
 ### list_labels
@@ -472,7 +472,7 @@ after the comment itself is gone. The history is written automatically and canno
 be edited or deleted; board reordering is not recorded.
 
 **Parameters:**
-- `ticketId` (string, required): The ticket whose history to read
+- `ticketId` (string, required): The ticket whose history to read, by ID or key (e.g. `TS-12`)
 - `field` (string, optional): Only changes to this field, e.g. `status`
 - `action` (string, optional): Only entries with this action, e.g. `deleted`
 - `limit` (number, optional): Maximum entries to return (default: 50)
@@ -483,7 +483,7 @@ Lists the comments on a ticket, oldest first. Threads are one level deep: a comm
 carrying a `parent` is a reply to the comment that opened that thread.
 
 **Parameters:**
-- `ticketId` (string, required): The ticket whose comments to list
+- `ticketId` (string, required): The ticket whose comments to list, by ID or key (e.g. `TS-12`)
 - `parentId` (string, optional): Only the replies in this thread
 - `includeResolved` (boolean, optional): Include resolved threads (default: true)
 - `limit` (number, optional): Maximum comments to return (default: 50)
@@ -493,7 +493,7 @@ carrying a `parent` is a reply to the comment that opened that thread.
 Posts a comment on a ticket, or a reply in an existing thread.
 
 **Parameters:**
-- `ticketId` (string, required): The ticket to comment on
+- `ticketId` (string, required): The ticket to comment on, by ID or key (e.g. `TS-12`)
 - `body` (string, required): Markdown body
 - `parentId` (string, optional): The comment that opened the thread, to reply to it
 - `authorId` (string, optional): Member ID to attribute the comment to

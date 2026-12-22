@@ -7,6 +7,7 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from '@modelcontextprotocol/sdk/types.js';
+import { WORKFLOW_STATUS_KEYS, parseTicketKey } from './ticketRef.js';
 
 const BASE_URL = process.env.LOCAL_PM_URL || 'http://localhost:3010';
 
@@ -572,6 +573,32 @@ async function apiRequest(
   }
 
   return response.json();
+}
+
+// Status lookups must use the ticket's own project so project-scoped statuses resolve.
+async function projectIdOfTicket(ticketId: string): Promise<string | undefined> {
+  const ticket = (await apiRequest(`/tickets/${ticketId}?depth=0`)) as { project?: unknown };
+  const project = ticket.project;
+  if (typeof project === 'string') return project;
+  if (project && typeof project === 'object' && 'id' in project) return String((project as { id: unknown }).id);
+  return undefined;
+}
+
+// Accept either an internal ticket id or a human key (e.g. TS-12) wherever a
+// tool takes a ticket. Keys are looked up by the unique ticketId field.
+async function resolveTicketId(value: unknown): Promise<string> {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new Error('A ticket id or key (e.g. TS-12) is required.');
+  }
+  const key = parseTicketKey(value);
+  if (!key) return value.trim();
+
+  const response = (await apiRequest(
+    `/tickets?where[ticketId][equals]=${encodeURIComponent(key)}&limit=1&depth=0`,
+  )) as { docs?: Array<{ id: string }> };
+  const match = response.docs?.[0];
+  if (!match) throw new Error(`No ticket with key "${key}".`);
+  return match.id;
 }
 
 const tools: Tool[] = [
@@ -1341,7 +1368,7 @@ const tools: Tool[] = [
 
   {
     name: 'list_tickets',
-    description: 'List tickets in Local PM with optional filters. By default returns only basic fields (id, title, status, project). Use "include" to request additional fields. Note: Relationship fields are returned in slim format - project returns {id, prefix}, team and assignee return {id, name}, blockedBy returns array of ticket IDs.',
+    description: 'List tickets in Local PM with optional filters. By default returns only basic fields (id, ticketId, title, status, project). Use "include" to request additional fields. Note: Relationship fields are returned in slim format - project returns {id, prefix}, team and assignee return {id, name}, blockedBy returns array of ticket IDs.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1372,7 +1399,7 @@ const tools: Tool[] = [
         status: {
           type: 'string',
           description: 'Filter by status',
-          enum: ['todo', 'in_progress', 'done'],
+          enum: [...WORKFLOW_STATUS_KEYS],
         },
         priority: {
           type: 'string',
@@ -1389,7 +1416,7 @@ const tools: Tool[] = [
         },
         include: {
           type: 'array',
-          description: 'Additional fields to include in the response. By default only id, title, status, and project are returned.',
+          description: 'Additional fields to include in the response. By default only id, ticketId, title, status, and project are returned.',
           items: {
             type: 'string',
             enum: ['description', 'team', 'assignee', 'cycle', 'priority', 'startDate', 'dueDate', 'labels', 'subtasks', 'blockedBy', 'epic', 'isEpic', 'sortOrder', 'createdAt', 'updatedAt'],
@@ -1406,7 +1433,7 @@ const tools: Tool[] = [
       properties: {
         id: {
           type: 'string',
-          description: 'The ticket ID',
+          description: 'The ticket ID or key (e.g. TS-12)',
         },
       },
       required: ['id'],
@@ -1420,7 +1447,7 @@ const tools: Tool[] = [
       properties: {
         id: {
           type: 'string',
-          description: 'The ticket ID of the epic',
+          description: 'The ticket ID or key (e.g. TS-12) of the epic',
         },
       },
       required: ['id'],
@@ -1464,7 +1491,7 @@ const tools: Tool[] = [
         status: {
           type: 'string',
           description: 'Ticket status',
-          enum: ['todo', 'in_progress', 'done'],
+          enum: [...WORKFLOW_STATUS_KEYS],
           default: 'todo',
         },
         priority: {
@@ -1527,7 +1554,7 @@ const tools: Tool[] = [
       properties: {
         id: {
           type: 'string',
-          description: 'The ticket ID to update',
+          description: 'The ticket ID or key (e.g. TS-12) to update',
         },
         title: {
           type: 'string',
@@ -1557,7 +1584,7 @@ const tools: Tool[] = [
         status: {
           type: 'string',
           description: 'New ticket status',
-          enum: ['todo', 'in_progress', 'done'],
+          enum: [...WORKFLOW_STATUS_KEYS],
         },
         priority: {
           type: 'string',
@@ -1617,12 +1644,12 @@ const tools: Tool[] = [
       properties: {
         id: {
           type: 'string',
-          description: 'The ticket ID to move',
+          description: 'The ticket ID or key (e.g. TS-12) to move',
         },
         status: {
           type: 'string',
           description: 'New status',
-          enum: ['todo', 'in_progress', 'done'],
+          enum: [...WORKFLOW_STATUS_KEYS],
         },
       },
       required: ['id', 'status'],
@@ -1636,7 +1663,7 @@ const tools: Tool[] = [
       properties: {
         id: {
           type: 'string',
-          description: 'The ticket ID to delete',
+          description: 'The ticket ID or key (e.g. TS-12) to delete',
         },
       },
       required: ['id'],
@@ -1645,7 +1672,7 @@ const tools: Tool[] = [
 
   {
     name: 'get_board',
-    description: 'Get the full Kanban board with tickets grouped by status. Optionally filter by project or team. By default returns only basic ticket fields (id, title, status, project). Use "include" to request additional fields. Note: Relationship fields are returned in slim format - project returns {id, prefix}, team and assignee return {id, name}, blockedBy returns array of ticket IDs.',
+    description: 'Get the full Kanban board with tickets grouped by status. Optionally filter by project or team. By default returns only basic ticket fields (id, ticketId, title, status, project). Use "include" to request additional fields. Note: Relationship fields are returned in slim format - project returns {id, prefix}, team and assignee return {id, name}, blockedBy returns array of ticket IDs.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1663,7 +1690,7 @@ const tools: Tool[] = [
         },
         include: {
           type: 'array',
-          description: 'Additional ticket fields to include. By default only id, title, status, and project are returned.',
+          description: 'Additional ticket fields to include. By default only id, ticketId, title, status, and project are returned.',
           items: {
             type: 'string',
             enum: ['description', 'team', 'assignee', 'cycle', 'priority', 'startDate', 'dueDate', 'labels', 'subtasks', 'blockedBy', 'epic', 'isEpic', 'sortOrder', 'createdAt', 'updatedAt'],
@@ -1681,7 +1708,7 @@ const tools: Tool[] = [
       properties: {
         ticketId: {
           type: 'string',
-          description: 'The ticket ID containing the subtask',
+          description: 'The ticket ID or key (e.g. TS-12) containing the subtask',
         },
         subtaskIndex: {
           type: 'number',
@@ -1699,7 +1726,7 @@ const tools: Tool[] = [
       properties: {
         ticketId: {
           type: 'string',
-          description: 'The ticket ID to add subtask to',
+          description: 'The ticket ID or key (e.g. TS-12) to add the subtask to',
         },
         title: {
           type: 'string',
@@ -1741,7 +1768,7 @@ const tools: Tool[] = [
       properties: {
         ticketId: {
           type: 'string',
-          description: 'The ticket whose history to read',
+          description: 'The ticket whose history to read: its ID or key (e.g. TS-12)',
         },
         field: {
           type: 'string',
@@ -1772,7 +1799,7 @@ const tools: Tool[] = [
       properties: {
         ticketId: {
           type: 'string',
-          description: 'The ticket whose comments to list',
+          description: 'The ticket whose comments to list: its ID or key (e.g. TS-12)',
         },
         parentId: {
           type: 'string',
@@ -1802,7 +1829,7 @@ const tools: Tool[] = [
       properties: {
         ticketId: {
           type: 'string',
-          description: 'The ticket to comment on',
+          description: 'The ticket to comment on: its ID or key (e.g. TS-12)',
         },
         body: {
           type: 'string',
@@ -2346,7 +2373,7 @@ async function handleToolCall(
         prevPage?: number | null;
       };
 
-      const defaultFields = ['id', 'title', 'status', 'project'];
+      const defaultFields = ['id', 'ticketId', 'title', 'status', 'project'];
       const optionalFields = ['description', 'team', 'assignee', 'cycle', 'priority', 'startDate', 'dueDate', 'labels', 'subtasks', 'blockedBy', 'epic', 'isEpic', 'sortOrder', 'createdAt', 'updatedAt'];
 
       const fieldsToInclude = new Set([...defaultFields, ...includeFields.filter(f => optionalFields.includes(f))]);
@@ -2359,10 +2386,11 @@ async function handleToolCall(
       });
     }
     case 'get_ticket': {
-      return apiRequest(`/tickets/${args.id}?depth=1`);
+      return apiRequest(`/tickets/${await resolveTicketId(args.id)}?depth=1`);
     }
     case 'get_epic': {
-      const epic = (await apiRequest(`/tickets/${args.id}?depth=1`)) as Record<string, unknown>;
+      const epicId = await resolveTicketId(args.id);
+      const epic = (await apiRequest(`/tickets/${epicId}?depth=1`)) as Record<string, unknown>;
       if (!epic.isEpic) {
         throw new Error(
           `Ticket ${epic.ticketId ?? args.id} is not an epic. Set isEpic on it first with update_ticket.`,
@@ -2370,7 +2398,7 @@ async function handleToolCall(
       }
 
       const response = (await apiRequest(
-        `/tickets?where[epic][equals]=${args.id}&limit=200&depth=1&sort=sortOrder`,
+        `/tickets?where[epic][equals]=${epicId}&limit=200&depth=1&sort=sortOrder`,
       )) as { docs: Array<Record<string, unknown>> };
 
       const fields = new Set(['id', 'ticketId', 'title', 'status', 'assignee', 'priority']);
@@ -2398,8 +2426,8 @@ async function handleToolCall(
         cycle: args.cycle || null,
         estimate: resolveEstimate(args.estimate),
         status:
-          (await resolveStatusId(args.status as string, args.projectId as string | undefined)) ||
-          (await defaultStatusId(args.projectId as string | undefined)),
+          (await resolveStatusId(args.status as string, args.project as string | undefined)) ||
+          (await defaultStatusId(args.project as string | undefined)),
         priority: toPayloadValue(args.priority as string) || 'NO_PRIORITY',
         startDate: args.startDate || null,
         dueDate: args.dueDate || null,
@@ -2411,7 +2439,7 @@ async function handleToolCall(
       });
     }
     case 'update_ticket': {
-      const id = args.id;
+      const id = await resolveTicketId(args.id);
       const updates: Record<string, unknown> = {};
       if (args.title) updates.title = args.title;
       if (args.description !== undefined) updates.description = args.description;
@@ -2419,7 +2447,7 @@ async function handleToolCall(
       if (args.assignee !== undefined) updates.assignee = args.assignee;
       if (args.cycle !== undefined) updates.cycle = args.cycle;
       if (args.estimate !== undefined) updates.estimate = resolveEstimate(args.estimate);
-      if (args.status) updates.status = await resolveStatusId(args.status as string);
+      if (args.status) updates.status = await resolveStatusId(args.status as string, await projectIdOfTicket(id));
       if (args.priority) updates.priority = toPayloadValue(args.priority as string);
       if (args.startDate !== undefined) updates.startDate = args.startDate;
       if (args.dueDate !== undefined) updates.dueDate = args.dueDate;
@@ -2431,12 +2459,13 @@ async function handleToolCall(
       return apiRequest(`/tickets/${id}`, 'PATCH', updates);
     }
     case 'move_ticket': {
-      return apiRequest(`/tickets/${args.id}`, 'PATCH', {
-        status: await resolveStatusId(args.status as string),
+      const id = await resolveTicketId(args.id);
+      return apiRequest(`/tickets/${id}`, 'PATCH', {
+        status: await resolveStatusId(args.status as string, await projectIdOfTicket(id)),
       });
     }
     case 'delete_ticket': {
-      return apiRequest(`/tickets/${args.id}`, 'DELETE');
+      return apiRequest(`/tickets/${await resolveTicketId(args.id)}`, 'DELETE');
     }
 
     case 'get_board': {
@@ -2455,7 +2484,7 @@ async function handleToolCall(
       const response = await apiRequest(`/tickets${query}`) as { docs: Array<Record<string, unknown>> };
       const tickets = response.docs || [];
 
-      const defaultFields = ['id', 'title', 'status', 'project'];
+      const defaultFields = ['id', 'ticketId', 'title', 'status', 'project'];
       const optionalFields = ['description', 'team', 'assignee', 'cycle', 'priority', 'startDate', 'dueDate', 'labels', 'subtasks', 'blockedBy', 'epic', 'isEpic', 'sortOrder', 'createdAt', 'updatedAt'];
 
       const fieldsToInclude = new Set([...defaultFields, ...includeFields.filter(f => optionalFields.includes(f))]);
@@ -2490,7 +2519,8 @@ async function handleToolCall(
     }
 
     case 'toggle_subtask': {
-      const ticket = await apiRequest(`/tickets/${args.ticketId}`) as {
+      const ticketId = await resolveTicketId(args.ticketId);
+      const ticket = await apiRequest(`/tickets/${ticketId}`) as {
         subtasks?: Array<{ title: string; completed: boolean }>
       };
       const subtasks = ticket.subtasks || [];
@@ -2501,15 +2531,16 @@ async function handleToolCall(
       }
 
       subtasks[index].completed = !subtasks[index].completed;
-      return apiRequest(`/tickets/${args.ticketId}`, 'PATCH', { subtasks });
+      return apiRequest(`/tickets/${ticketId}`, 'PATCH', { subtasks });
     }
     case 'add_subtask': {
-      const ticket = await apiRequest(`/tickets/${args.ticketId}`) as {
+      const ticketId = await resolveTicketId(args.ticketId);
+      const ticket = await apiRequest(`/tickets/${ticketId}`) as {
         subtasks?: Array<{ title: string; completed: boolean }>
       };
       const subtasks = ticket.subtasks || [];
       subtasks.push({ title: args.title as string, completed: false });
-      return apiRequest(`/tickets/${args.ticketId}`, 'PATCH', { subtasks });
+      return apiRequest(`/tickets/${ticketId}`, 'PATCH', { subtasks });
     }
 
     case 'list_labels': {
@@ -2548,7 +2579,7 @@ async function handleToolCall(
       const page = (args.page as number) || 1;
 
       let query = `?limit=${limit}&page=${page}&depth=1&sort=createdAt`;
-      query += `&where[ticket][equals]=${args.ticketId}`;
+      query += `&where[ticket][equals]=${await resolveTicketId(args.ticketId)}`;
       if (args.field) {
         query += `&where[field][equals]=${args.field}`;
       }
@@ -2590,7 +2621,7 @@ async function handleToolCall(
       const page = (args.page as number) || 1;
 
       let query = `?limit=${limit}&page=${page}&depth=1&sort=createdAt`;
-      query += `&where[ticket][equals]=${args.ticketId}`;
+      query += `&where[ticket][equals]=${await resolveTicketId(args.ticketId)}`;
       if (args.parentId) {
         query += `&where[parent][equals]=${args.parentId}`;
       }
@@ -2630,7 +2661,7 @@ async function handleToolCall(
     }
     case 'add_comment': {
       return apiRequest('/comments', 'POST', {
-        ticket: args.ticketId,
+        ticket: await resolveTicketId(args.ticketId),
         body: args.body,
         parent: args.parentId || null,
         author: args.authorId || undefined,
